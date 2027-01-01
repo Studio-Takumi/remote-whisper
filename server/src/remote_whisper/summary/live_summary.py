@@ -12,7 +12,7 @@ from typing import Any
 
 from remote_whisper.gpu.gpu_queue import GpuQueue, Priority
 from remote_whisper.llm.llm import LlmClient, LlmUnavailable, backend_of
-from remote_whisper.llm.ollama import ollama_error
+from remote_whisper.llm.llm_switch import summary_error
 from remote_whisper.settings import SettingsStore
 from remote_whisper.storage.documents import context_name, parse
 from remote_whisper.storage.session_writer import SessionWriter, fmt_clock
@@ -140,7 +140,9 @@ class LiveSummarizer:
             return
         lines = [f"[{fmt_clock(start)}] {text}" for start, text in self.finals[self._base : upto]]
         chunks = split_lines(lines, CHUNK_CHARS)
-        models = self.settings.get().llm_models(backend_of(self.ollama))
+        settings = self.settings.get()
+        backend = backend_of(self.ollama) or settings.llm.backend
+        models = settings.llm_models(backend)
         model = models.live_summary
         # 要約度は区間ごとの要約に効かせる（概要は短いまま。#100）
         density = self.settings.get().ollama.live_summary_density
@@ -167,7 +169,7 @@ class LiveSummarizer:
             current, overview = await self._current_summary(model, chunks[-1], density, language)
         except LlmUnavailable as e:
             log.warning("live summary of %s failed: %s", self.writer.id, e)
-            await self.send(ollama_error("realtimeSummary"))
+            await self.send(summary_error(backend, "realtimeSummary"))
             return
         text = self._compose(overview, line_time(chunks[-1][0]), current)
         await self._publish(text, overview, upto)

@@ -2,11 +2,13 @@ import asyncio
 import json
 
 import pytest
+from helpers.fake_lmstudio import FakeLMStudio
 from helpers.fake_ollama import FakeOllama
 from helpers.final_summary import StubWriter, client, project, record  # noqa: F401 フィクスチャ
 from helpers.recorder import chunk, finished, of_type, receive_until, start
 
 from remote_whisper.hub import Hub
+from remote_whisper.llm.lmstudio import LMStudioClient
 from remote_whisper.llm.ollama import OllamaClient
 from remote_whisper.settings import FinalModels, SettingsStore
 from remote_whisper.storage.documents import (
@@ -636,3 +638,22 @@ def test_description_is_made_with_the_title_in_one_call_and_passed_to_the_copy(
     assert set(titled[0]["format"]["properties"]) == {"title", "description"}
     assert writer.meta.title == "リリース計画の確認"
     assert copied == [fake.description]
+
+
+def test_lmstudio_unavailable_marks_the_final_summary_failed(home, tmp_path):
+    settings = SettingsStore(home)
+    studio = FakeLMStudio()
+    studio.up = False
+    llm = LMStudioClient(Hub(), settings, transport=studio.transport())
+    writer = StubWriter(tmp_path)
+    writer.files.transcript.write_text("---\nid: x\n---\n[00:00:00] 発言です。\n", encoding="utf-8")
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(FinalSummarizer(llm, settings).run(writer, send))
+    assert writer.summary_failed
+    assert sent[-1]["code"] == "lmstudio_unavailable"
+    assert sent[-1]["messageCode"] == "lmstudio.finalSummaryUnavailable"
+    assert "LM Studio" in sent[-1]["message"]

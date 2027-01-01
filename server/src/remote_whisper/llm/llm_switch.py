@@ -8,12 +8,17 @@ from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 from remote_whisper.hub import Hub
-from remote_whisper.llm.llm import LlmUnavailable, PullProgress
-from remote_whisper.llm.lmstudio import LMStudioClient
-from remote_whisper.llm.ollama import OllamaClient
+from remote_whisper.llm.llm import LlmProduct, LlmUnavailable, PullProgress
+from remote_whisper.llm.lmstudio import LMStudioClient, lmstudio_error
+from remote_whisper.llm.ollama import OllamaClient, ollama_error
 from remote_whisper.settings import LlmBackend, SettingsStore
 
 log = logging.getLogger(__name__)
+
+
+def summary_error(backend: str, what: LlmProduct) -> dict[str, Any]:
+    """要約に使ったバックエンドの接続エラーを返す。"""
+    return lmstudio_error(what) if backend == "lmstudio" else ollama_error(what)
 
 
 class LlmSwitch:

@@ -1,9 +1,12 @@
 import asyncio
 
 import pytest
+from helpers.fake_lmstudio import FakeLMStudio
 from helpers.fake_ollama import FakeOllama
 from helpers.live_summary import Harness
 
+from remote_whisper.hub import Hub
+from remote_whisper.llm.lmstudio import LMStudioClient
 from remote_whisper.llm.ollama import OllamaUnavailable
 from remote_whisper.storage.documents import context_name, dump
 from remote_whisper.summary import live_summary
@@ -437,3 +440,22 @@ def test_load_context(tmp_path):
 )
 def test_parse_title(reply, title):
     assert parse_title(reply) == title
+
+
+def test_lmstudio_unavailable_reports_the_active_backend(home, fake):
+    async def main():
+        h = Harness(home, fake)
+        studio = FakeLMStudio()
+        studio.up = False
+        h.live.ollama = LMStudioClient(Hub(), h.settings, transport=studio.transport())
+        h.live.add_final(0.0, "つながらない")
+        try:
+            await h.live.run()
+            return h.sent[-1]
+        finally:
+            await h.close()
+
+    error = run(main())
+    assert error["code"] == "lmstudio_unavailable"
+    assert error["messageCode"] == "lmstudio.realtimeSummaryUnavailable"
+    assert "LM Studio" in error["message"]
