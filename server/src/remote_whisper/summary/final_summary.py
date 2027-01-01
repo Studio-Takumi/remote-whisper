@@ -12,7 +12,7 @@ from typing import Any
 from remote_whisper.api_errors import ws_error
 from remote_whisper.gpu.gpu_queue import report_progress
 from remote_whisper.llm.llm import LlmClient, LlmUnavailable, backend_of
-from remote_whisper.llm.ollama import ollama_error
+from remote_whisper.llm.llm_switch import summary_error
 from remote_whisper.materials.pages import Page, load_pages
 from remote_whisper.settings import FinalModels, SettingsStore
 from remote_whisper.storage.session_reader import summary_body
@@ -230,6 +230,7 @@ class FinalSummarizer:
             models.detail,
             len(lines),
         )
+        backend = backend_of(self.ollama) or self.settings.get().llm.backend
         try:
             think = await self.ollama.supports_thinking(models.detail)
             text, gist = await self.body.make(
@@ -241,7 +242,7 @@ class FinalSummarizer:
             log.warning("final summary of %s failed: %s", writer.id, e)
             # 失敗したことを記録して、後で作り直せるようにする（spec/flows.md 6.7。UI は #17）
             _mark_failed(writer, True)
-            await send(ollama_error("finalSummary"))
+            await send(summary_error(backend, "finalSummary"))
             return None
         await send({"type": "summary.done", "kind": "final"})
         log.info(
